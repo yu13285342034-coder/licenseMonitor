@@ -13,7 +13,7 @@ import argparse
 import qdarkstyle
 
 from PyQt5.QtWidgets import QApplication, QWidget, QMainWindow, QAction, qApp, QTabWidget, QFrame, QGridLayout, QTableWidget, QTableWidgetItem, QPushButton, QLabel, QMessageBox, QLineEdit, QComboBox, QHeaderView, QDateEdit, QFileDialog, QMenu, QCheckBox
-from PyQt5.QtGui import QIcon, QBrush, QFont
+from PyQt5.QtGui import QIcon, QBrush, QFont, QKeySequence
 from PyQt5.QtCore import Qt, QThread, QDate
 
 sys.path.append(os.environ['LICENSE_MONITOR_INSTALL_PATH'])
@@ -378,11 +378,65 @@ class MainWindow(QMainWindow):
 
         self.main_tab.setCurrentWidget(tab_dic[specified_tab])
 
+    def refresh_all_tabs(self):
+        """
+        Force refresh license info and regenerate all real-time tabs (SERVER/FEATURE/EXPIRES/USAGE).
+        """
+        common.bprint('Force refresh license info and all tabs ...', date_format='%Y-%m-%d %H:%M:%S')
+
+        self.get_license_dic(force=True)
+        (self.feature_list, self.user_list) = self.get_feature_and_user_list()
+
+        # Regenerate combo items for each tab
+        self.set_feature_tab_show_combo()
+        self.set_feature_tab_server_combo()
+        self.set_feature_tab_vendor_combo()
+        self.feature_tab_feature_line.setCompleter(common_pyqt5.get_completer(self.feature_list))
+
+        self.set_expires_tab_show_combo()
+        self.set_expires_tab_server_combo()
+        self.set_expires_tab_vendor_combo()
+        self.expires_tab_feature_line.setCompleter(common_pyqt5.get_completer(self.feature_list))
+
+        self.set_usage_tab_server_combo()
+        self.set_usage_tab_vendor_combo()
+        self.usage_tab_submit_host_combo.clear()
+        self.set_usage_tab_submit_host_combo()
+        self.usage_tab_execute_host_combo.clear()
+        self.set_usage_tab_execute_host_combo()
+        self.usage_tab_feature_line.setCompleter(common_pyqt5.get_completer(self.feature_list))
+        self.usage_tab_user_line.setCompleter(common_pyqt5.get_completer(self.user_list))
+
+        if ('all' in self.administrator_list) or ('ALL' in self.administrator_list) or (USER in self.administrator_list):
+            self.set_curve_tab_server_combo()
+            self.set_curve_tab_vendor_combo()
+            self.curve_tab_feature_line.setCompleter(common_pyqt5.get_completer(self.feature_list))
+
+        # Regenerate all real-time tables
+        self.gen_server_tab_table()
+        self.filter_feature_tab_license_feature(get_license_info=False)
+        self.filter_expires_tab_license_feature(get_license_info=False)
+        self.filter_usage_tab_license_feature(get_license_info=False)
+
+    def keyPressEvent(self, event):
+        """
+        Handle keyboard events, F5 to refresh.
+        """
+        if event.key() == Qt.Key_F5:
+            self.refresh_all_tabs()
+        else:
+            super().keyPressEvent(event)
+
     def gen_menubar(self):
         """
         Generate menubar.
         """
         menubar = self.menuBar()
+
+        # Refresh
+        refresh_action = QAction('Refresh', self)
+        refresh_action.setShortcut(QKeySequence(Qt.Key_F5))
+        refresh_action.triggered.connect(self.refresh_all_tabs)
 
         # File
         export_server_table_action = QAction('Export server table', self)
@@ -423,6 +477,8 @@ class MainWindow(QMainWindow):
         exit_action.triggered.connect(qApp.quit)
 
         file_menu = menubar.addMenu('File')
+        file_menu.addAction(refresh_action)
+        file_menu.addSeparator()
         file_menu.addAction(export_server_table_action)
         file_menu.addAction(export_feature_table_action)
         file_menu.addAction(export_expires_table_action)
@@ -434,6 +490,7 @@ class MainWindow(QMainWindow):
             file_menu.addAction(export_utilization_table_action)
             file_menu.addAction(export_cost_table_action)
 
+        file_menu.addSeparator()
         file_menu.addAction(exit_action)
 
         # Setup
@@ -775,15 +832,40 @@ licenseMonitor is an open source software for EDA software license information d
         """
         Generate SERVER tab, show license server/vendor information.
         """
+        self.server_tab_frame = QFrame(self.server_tab)
+        self.server_tab_frame.setFrameShadow(QFrame.Raised)
+        self.server_tab_frame.setFrameShape(QFrame.Box)
+
         self.server_tab_table = QTableWidget(self.server_tab)
 
         # Grid
         server_tab_grid = QGridLayout()
-        server_tab_grid.addWidget(self.server_tab_table, 0, 0)
+
+        server_tab_grid.addWidget(self.server_tab_frame, 0, 0)
+        server_tab_grid.addWidget(self.server_tab_table, 1, 0)
+
+        server_tab_grid.setRowStretch(0, 1)
+        server_tab_grid.setRowStretch(1, 10)
+
         self.server_tab.setLayout(server_tab_grid)
+
+        self.gen_server_tab_frame()
 
         # Generate self.server_tab_table
         self.gen_server_tab_table()
+
+    def gen_server_tab_frame(self):
+        # Refresh Button
+        server_tab_refresh_button = QPushButton('Refresh', self.server_tab_frame)
+        server_tab_refresh_button.clicked.connect(self.refresh_all_tabs)
+
+        # Grid
+        server_tab_frame_grid = QGridLayout()
+        server_tab_frame_grid.addWidget(server_tab_refresh_button, 0, 0)
+
+        server_tab_frame_grid.setColumnStretch(0, 1)
+
+        self.server_tab_frame.setLayout(server_tab_frame_grid)
 
     def gen_server_tab_table(self):
         self.server_tab_table.setShowGrid(True)
@@ -993,6 +1075,10 @@ licenseMonitor is an open source software for EDA software license information d
         feature_tab_check_button = QPushButton('Check', self.feature_tab_frame)
         feature_tab_check_button.clicked.connect(lambda: self.filter_feature_tab_license_feature())
 
+        # Refresh Button
+        feature_tab_refresh_button = QPushButton('Refresh', self.feature_tab_frame)
+        feature_tab_refresh_button.clicked.connect(self.refresh_all_tabs)
+
         # Grid
         feature_tab_frame_grid = QGridLayout()
 
@@ -1005,6 +1091,7 @@ licenseMonitor is an open source software for EDA software license information d
         feature_tab_frame_grid.addWidget(feature_tab_feature_label, 0, 6)
         feature_tab_frame_grid.addWidget(self.feature_tab_feature_line, 0, 7)
         feature_tab_frame_grid.addWidget(feature_tab_check_button, 0, 8)
+        feature_tab_frame_grid.addWidget(feature_tab_refresh_button, 0, 9)
 
         feature_tab_frame_grid.setColumnStretch(1, 1)
         feature_tab_frame_grid.setColumnStretch(2, 1)
@@ -1014,6 +1101,7 @@ licenseMonitor is an open source software for EDA software license information d
         feature_tab_frame_grid.setColumnStretch(6, 1)
         feature_tab_frame_grid.setColumnStretch(7, 1)
         feature_tab_frame_grid.setColumnStretch(8, 1)
+        feature_tab_frame_grid.setColumnStretch(9, 1)
 
         self.feature_tab_frame.setLayout(feature_tab_frame_grid)
 
@@ -1232,6 +1320,10 @@ licenseMonitor is an open source software for EDA software license information d
         expires_tab_check_button = QPushButton('Check', self.expires_tab_frame)
         expires_tab_check_button.clicked.connect(lambda: self.filter_expires_tab_license_feature())
 
+        # Refresh Button
+        expires_tab_refresh_button = QPushButton('Refresh', self.expires_tab_frame)
+        expires_tab_refresh_button.clicked.connect(self.refresh_all_tabs)
+
         # Grid
         expires_tab_frame_grid = QGridLayout()
 
@@ -1244,6 +1336,7 @@ licenseMonitor is an open source software for EDA software license information d
         expires_tab_frame_grid.addWidget(expires_tab_feature_label, 0, 6)
         expires_tab_frame_grid.addWidget(self.expires_tab_feature_line, 0, 7)
         expires_tab_frame_grid.addWidget(expires_tab_check_button, 0, 8)
+        expires_tab_frame_grid.addWidget(expires_tab_refresh_button, 0, 9)
 
         expires_tab_frame_grid.setColumnStretch(1, 1)
         expires_tab_frame_grid.setColumnStretch(2, 1)
@@ -1253,6 +1346,7 @@ licenseMonitor is an open source software for EDA software license information d
         expires_tab_frame_grid.setColumnStretch(6, 1)
         expires_tab_frame_grid.setColumnStretch(7, 1)
         expires_tab_frame_grid.setColumnStretch(8, 1)
+        expires_tab_frame_grid.setColumnStretch(9, 1)
 
         self.expires_tab_frame.setLayout(expires_tab_frame_grid)
 
@@ -1548,6 +1642,10 @@ licenseMonitor is an open source software for EDA software license information d
         usage_tab_check_button = QPushButton('Check', self.usage_tab_frame)
         usage_tab_check_button.clicked.connect(lambda: self.filter_usage_tab_license_feature())
 
+        # Refresh Button
+        usage_tab_refresh_button = QPushButton('Refresh', self.usage_tab_frame)
+        usage_tab_refresh_button.clicked.connect(self.refresh_all_tabs)
+
         # Grid
         usage_tab_frame_grid = QGridLayout()
 
@@ -1558,6 +1656,7 @@ licenseMonitor is an open source software for EDA software license information d
         usage_tab_frame_grid.addWidget(usage_tab_feature_label, 0, 4)
         usage_tab_frame_grid.addWidget(self.usage_tab_feature_line, 0, 5)
         usage_tab_frame_grid.addWidget(usage_tab_check_button, 0, 6)
+        usage_tab_frame_grid.addWidget(usage_tab_refresh_button, 0, 7)
         usage_tab_frame_grid.addWidget(usage_tab_submit_host_label, 1, 0)
         usage_tab_frame_grid.addWidget(self.usage_tab_submit_host_combo, 1, 1)
         usage_tab_frame_grid.addWidget(usage_tab_execute_host_label, 1, 2)
@@ -1571,6 +1670,7 @@ licenseMonitor is an open source software for EDA software license information d
         usage_tab_frame_grid.setColumnStretch(4, 1)
         usage_tab_frame_grid.setColumnStretch(5, 1)
         usage_tab_frame_grid.setColumnStretch(6, 1)
+        usage_tab_frame_grid.setColumnStretch(7, 1)
 
         self.usage_tab_frame.setLayout(usage_tab_frame_grid)
 
